@@ -1,4 +1,5 @@
 import {padSVG} from './pad.js';
+import './fullscreen.js';
 
 const SCREENS = `
 <div id="flash"></div>
