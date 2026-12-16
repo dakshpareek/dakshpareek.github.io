@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
-import {input, just, glyph, axisGlyph, axisValue, heldValue, rumble, sfx} from '../core/input.js';
+import {input, just, glyph, axisGlyph, axisValue, heldValue, rumble} from '../core/input.js';
+import {ctx, master, sfx, soundItem} from '../core/audio.js';
 import {paintPad} from '../core/pad.js';
 import {$, hud, showScreen, toast, flash} from '../core/ui.js';
 import {lessons, hideHud, showReminder, bindingFor, placePrompt} from '../core/coach.js';
@@ -8,14 +9,17 @@ import {startDiscover} from '../core/calibrate.js';
 import {saveProfile, BTN} from '../core/profile.js';
 import {app, boot} from '../core/app.js';
 import {createRoad, EDGE} from './road.js';
-import {newCar, stepCar, autopilot, onRoad, driverControls, frontWheelRight} from './car.js';
+import {newCar, stepCar, autopilot, onRoad, gripLoad, driverControls, frontWheelRight} from './car.js';
 import {createWorld, dayName} from './world.js';
 import {createTrip} from './trip.js';
+import {createSound} from './sound.js';
+import {rumbleFor} from './feel.js';
 
 const DAY_SECONDS = 360, SEED = 7, SAVE_KEY = 'coastline:trip:v1', SAVE_EVERY = 4;
 const trip = createTrip();
 const road = createRoad(SEED, trip.shape);
 const world = createWorld($('world'), road, trip);
+const sound = createSound(ctx, master);
 const VIEWS = ['Chase view', 'Cockpit view', 'Cinematic view'];
 
 function loadTrip(){
@@ -27,7 +31,7 @@ function loadTrip(){
 const saveTrip = () => localStorage.setItem(SAVE_KEY, JSON.stringify({s: car.s, driven, region: trip.at(car.s).id, arrived}));
 
 const saved = loadTrip();
-let car = newCar(saved?.s), steps = null, auto = false, view = 0, day = 0, driven = saved?.driven || 0;
+let car = newCar(saved?.s), controls = {steer: 0, throttle: 0, brake: 0}, steps = null, auto = false, view = 0, day = 0, driven = saved?.driven || 0;
 let arrived = !!saved?.arrived, region = null, lastTown = trip.lastTown(car.s), saveT = 0;
 let lessonT = 0, lessonDef = null, steerT = 0, brakeT = 0, viewChanges = 0, autoT = 0, offT = 0, offRoadHelp = false;
 
@@ -142,6 +146,20 @@ function progressStrip(){
     <div class="trip-bar">${segs}<em style="left:${at / trip.length * 100}%"></em></div></div>`;
 }
 
+const RUMBLE_EVERY = .1, HARD_BRAKE = .6, HARD_BRAKE_SPEED = 12;
+let rumbleWait = 0, rumbleGear = 1, hardBraking = false;
+function rumbleTick(dt){
+  const gear = car.gearbox.gear, hard = controls.brake > HARD_BRAKE && car.speed > HARD_BRAKE_SPEED;
+  rumbleWait -= dt;
+  if (hard && !hardBraking) { rumble(160, .7, .35); rumbleWait = .16; }
+  else if (gear > rumbleGear) { rumble(70, .3, .1); rumbleWait = .07; }
+  else if (rumbleWait <= 0) {
+    const {strong, weak} = rumbleFor({load: gripLoad(car), offRoad: !onRoad(car), speed: car.speed});
+    if (strong + weak > .02) { rumble(120, Math.min(1, strong * (.5 + Math.random())), weak); rumbleWait = RUMBLE_EVERY; }
+  }
+  hardBraking = hard; rumbleGear = gear;
+}
+
 function playTick(dt){
   if (input.info.std && just(BTN.start)) return openPause();
   const before = {...app.entry.bindings}, def = lessonTick(dt);
@@ -154,14 +172,14 @@ function playTick(dt){
   }
   const pads = {stick: axisValue(bindingFor('steer'), .12), throttle: held('accel'), brake: held('brake')};
   if (auto && (Math.abs(pads.stick) > .6 || pads.brake > .3)) setAuto(false);
-  const controls = auto ? autopilot(car, road) : driverControls(pads);
+  controls = auto ? autopilot(car, road) : driverControls(pads);
   const s0 = car.s;
   stepCar(car, road, controls, dt);
   driven += Math.max(0, car.s - s0);
   if (Math.abs(pads.stick) > .25 && car.speed > 3) steerT += dt;
   if (!auto && controls.brake > 0 && car.speed > 1) brakeT += dt;
   if (auto) autoT += dt;
-  if (!onRoad(car) && Math.abs(car.speed) > 3 && Math.random() < dt * 4) rumble(40, .15);
+  rumbleTick(dt);
   offRoadTick(dt, def);
   tripTick(dt);
   day = (day + dt / DAY_SECONDS) % 1;
@@ -230,6 +248,19 @@ function placeCamera(dt){
   lastView = view;
 }
 
+function townDistance(s){
+  const next = trip.nextTown(s), last = trip.lastTown(s);
+  return Math.min(next ? next.s - s : Infinity, last ? s - last.s : Infinity);
+}
+
+function listen(dt){
+  if (ctx.state !== 'running') return;
+  const box = car.gearbox;
+  sound.update({rpm: box.rpm, gear: box.gear, shifting: box.shifting > 0, throttle: controls.throttle, brake: controls.brake,
+    speed: car.speed, load: gripLoad(car), offRoad: !onRoad(car), active: app.mode === 'play', cockpit: view === 1,
+    mix: trip.mix(car.s), shape: trip.shape(car.s), lateral: car.lateral, day, townDistance: townDistance(car.s)}, dt);
+}
+
 function draw(t){
   const dt = Math.min(.05, (t - lastT) / 1000);
   world.adaptPixelRatio(t - lastT); lastT = t;
@@ -238,6 +269,7 @@ function draw(t){
   placeCar(dt);
   placeCamera(dt);
   world.render();
+  listen(dt);
   if (app.mode === 'play') {
     look.copy(pos).addScaledVector(up, 2.2).project(cam);
     placePrompt((look.x + 1) / 2 * innerWidth, (1 - look.y) / 2 * innerHeight - 6);
@@ -257,6 +289,7 @@ boot({
     ['Resume', resume],
     ['Replay lessons', () => startDrive({fresh: false, teach: {defs: ACTIONS, reminding: true}})],
     ['Start the trip over', startOver],
+    soundItem,
     ['Recalibrate controls', startDiscover],
     ['All games', () => { location.href = '../'; }],
   ],
@@ -267,5 +300,5 @@ boot({
 addEventListener('pagehide', saveTrip);
 addEventListener('visibilitychange', () => { if (document.hidden) saveTrip(); });
 if (new URLSearchParams(location.search).has('debug')) {
-  window.coastline = {trip, world, get car(){ return car; }, jump(s){ car.s = s; carY = null; lastView = -1; }, auto: on => setAuto(on, true)};
+  window.coastline = {trip, world, sound, get car(){ return car; }, jump(s){ car.s = s; carY = null; lastView = -1; }, auto: on => setAuto(on, true)};
 }

@@ -57,20 +57,7 @@ export function heldValue(bind){
   return down(bind.i) ? 1 : 0;
 }
 
-export function rumble(ms = 60, strength = .5){
+export function rumble(ms = 60, strong = .5, weak = strong){
   const gp = navigator.getGamepads()[input.index];
-  try { gp?.vibrationActuator?.playEffect('dual-rumble', {duration:ms, strongMagnitude:strength, weakMagnitude:strength}); } catch {}
-}
-
-let AC;
-export function sfx(freq = 660, dur = .09, type = 'sine', vol = .05, slide = 0){
-  try {
-    AC ||= new AudioContext();
-    if (AC.state === 'suspended') AC.resume();
-    const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
-    o.type = type; o.frequency.setValueAtTime(freq, t);
-    if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur);
-  } catch {}
+  gp?.vibrationActuator?.playEffect('dual-rumble', {duration:ms, strongMagnitude:strong, weakMagnitude:weak}).catch(() => {});
 }

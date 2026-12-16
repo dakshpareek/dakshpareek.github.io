@@ -1,5 +1,6 @@
 import {padSVG} from './pad.js';
 import './fullscreen.js';
+import './audio.js';
 
 const SCREENS = `
 <div id="flash"></div>

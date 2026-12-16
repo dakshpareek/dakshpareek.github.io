@@ -1,4 +1,5 @@
-import {input, down, just, glyph, axisValue, rumble, sfx} from '../core/input.js';
+import {input, down, just, glyph, axisValue, rumble} from '../core/input.js';
+import {sfx, soundItem} from '../core/audio.js';
 import {paintPad} from '../core/pad.js';
 import {hud, showScreen, toast} from '../core/ui.js';
 import {lessons, hideHud, showReminder, bindingFor, setLessonLine, placePrompt} from '../core/coach.js';
@@ -228,6 +229,7 @@ const PAUSE_ITEMS = [
   ['Restart from checkpoint', () => { resume(); if (run) { Object.assign(P, spawnAt(run.cp)); camX = P.x - innerWidth * .35; } else startPlay(L, reminding); }],
   ['Restart level', () => L.tutorial ? startPlay(tutorialLevel(), true) : startLevel()],
   ['Replay tutorial', () => startPlay(tutorialLevel(), true)],
+  soundItem,
   ['Recalibrate controls', startDiscover],
 ];
 

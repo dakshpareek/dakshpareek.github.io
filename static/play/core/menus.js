@@ -1,4 +1,5 @@
-import {input, down, just, glyph, axisGlyph, inputLabel, sfx} from './input.js';
+import {input, down, just, glyph, axisGlyph, inputLabel} from './input.js';
+import {sfx} from './audio.js';
 import {FAMILIES, padSVG, paintPad, setClass} from './pad.js';
 import {$, showScreen} from './ui.js';
 import {hideHud} from './coach.js';
@@ -99,5 +100,5 @@ export function pauseTick(dt){
   if (d) { pauseSel = (pauseSel + d + items.length) % items.length; renderPause(); sfx(700, .04, 'triangle', .03); }
   if (just(BTN.start)) return resume();
   const ok = app.game.confirm();
-  if (ok && just(ok.i)) { sfx(523, .12, 'sine', .05); items[pauseSel][1](); }
+  if (ok && just(ok.i)) { sfx(523, .12, 'sine', .05); items[pauseSel][1](); if (app.mode === 'pause') renderPause(); }
 }

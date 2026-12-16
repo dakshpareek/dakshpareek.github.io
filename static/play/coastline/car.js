@@ -13,6 +13,7 @@ const BODY_FREQ = 2 * Math.PI * 1.3, BODY_DAMPING = .5;
 export const newCar = (s = START_S) => ({s, lateral: KEEP_LEFT, yaw: 0, speed: 0, steer: 0, reverse: false, braking: false, gearbox: newGearbox(), yawRate: 0,
   body: {noseUp: 0, noseUpRate: 0, leanRight: 0, leanRightRate: 0}});
 export const onRoad = car => Math.abs(car.lateral) <= EDGE;
+export const gripLoad = car => Math.abs(car.speed * car.yawRate) / (onRoad(car) ? GRIP : GRASS_GRIP);
 
 export function autopilot(car, road){
   const v = Math.max(car.speed, 4), ahead = Math.max(10, v * 1.1);

@@ -1,4 +1,5 @@
-import {input, glyph, axisGlyph, axisValue, rumble, sfx} from './input.js';
+import {input, glyph, axisGlyph, axisValue, rumble} from './input.js';
+import {sfx} from './audio.js';
 import {padSVG, ping, setClass, chipsHTML} from './pad.js';
 import {$, hud, toast, flash} from './ui.js';
 import {app} from './app.js';

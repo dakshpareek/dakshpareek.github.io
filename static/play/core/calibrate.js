@@ -1,4 +1,5 @@
-import {input, usePad, learnPad, axisMoved, rumble, sfx} from './input.js';
+import {input, usePad, learnPad, axisMoved, rumble} from './input.js';
+import {sfx} from './audio.js';
 import {FAMILIES, buttonLabels, padSVG, ping, paintPad, setClass, chipsHTML} from './pad.js';
 import {$, showScreen, flash} from './ui.js';
 import {hideHud} from './coach.js';
