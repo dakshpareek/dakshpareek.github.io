@@ -1,8 +1,12 @@
 export const CHUNK = 200, STEP = 2, SAMPLES = CHUNK / STEP;
 export const LANE = 3.5, ROAD_HALF = 3.8, SHOULDER = 1.6, EDGE = ROAD_HALF + SHOULDER;
 export const BEND_FOLLOW = 60, ROAD_SINK = .25;
-const TURN = [.55, .35];
-export const MAX_HEADING = TURN[0] + TURN[1];
+const TURN = [.55, .35, .5];
+export const MAX_HEADING = TURN[0] + TURN[1] + TURN[2];
+
+// The shape createRoad reads at each s. curve adds tight bends (0..1), lift raises the road in metres,
+// roll scales its ups and downs, hills scales the inland rise, coast scales the beach width, lagoon (0..1) floods inland hollows.
+export const FLAT = {curve: 0, lift: 0, roll: 1, hills: 1, coast: 1, lagoon: 0};
 
 function hash(i, seed){
   let h = Math.imul(i | 0, 374761393) ^ Math.imul(seed | 0, 668265263);
@@ -23,13 +27,12 @@ function noise2(x, y, seed){
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
 
-export function createRoad(seed = 1){
-  const heading = s => TURN[0] * noise1(s / 700, seed + 1) + TURN[1] * noise1(s / 260, seed + 2);
-  const height = s => 14 + 9 * noise1(s / 520, seed + 3) + 3 * noise1(s / 180, seed + 4);
+export function createRoad(seed = 1, shape = () => FLAT){
+  const heading = s => TURN[0] * noise1(s / 700, seed + 1) + TURN[1] * noise1(s / 260, seed + 2) + TURN[2] * shape(s).curve * noise1(s / 120, seed + 9);
+  const height = s => { const p = shape(s); return 14 + p.lift + p.roll * (9 * noise1(s / 520, seed + 3) + 3 * noise1(s / 180, seed + 4)); };
   const dds = (f, s) => (f(s + .05) - f(s - .05)) / .1;
   const curvature = s => dds(heading, s);
   const slope = s => dds(height, s);
-  const coast = s => 35 + 35 * (noise1(s / 400, seed + 5) + 1);
 
   const starts = [{x: 0, z: 0}], cache = new Map();
   function chunk(k){
@@ -66,12 +69,16 @@ export function createRoad(seed = 1){
   function terrain(s, d, f = frame(s)){
     const road = f.y - ROAD_SINK;
     if (Math.abs(d) <= EDGE) return road;
-    const p = place(s, d, f);
+    const p = place(s, d, f), look = shape(s);
     const bumps = noise2(p.x / 90, p.z / 90, seed + 6) + .5 * noise2(p.x / 31, p.z / 31, seed + 7);
-    return d < 0 ? inlandHeight(road, -d, p, bumps) : seawardHeight(road, d, coast(s), bumps);
+    if (d > 0) return seawardHeight(road, d, Math.max(EDGE + 8, look.coast * (35 + 35 * (noise1(s / 400, seed + 5) + 1))), bumps);
+    const land = inlandHeight(road, -d, p, bumps, look.hills);
+    if (!look.lagoon) return land;
+    const water = look.lagoon * smooth(-.4, -.1, noise2(p.x / 120, p.z / 120, seed + 10)) * smooth(EDGE + 10, EDGE + 26, -d);
+    return lerp(land, -1.5, water);
   }
-  const inlandHeight = (road, a, p, bumps) =>
-    road + smooth(EDGE + 1, EDGE + 45, a) * (5 + 9 * (bumps + 1.5)) + smooth(80, 500, a) * (40 + 30 * noise2(p.x / 400, p.z / 400, seed + 8));
+  const inlandHeight = (road, a, p, bumps, hills) =>
+    road + hills * (smooth(EDGE + 1, EDGE + 45, a) * (5 + 9 * (bumps + 1.5)) + smooth(80, 500, a) * (40 + 30 * noise2(p.x / 400, p.z / 400, seed + 8)));
   function seawardHeight(road, a, coastAt, bumps){
     const beach = smooth(EDGE + 3, coastAt, a);
     return lerp(road, 1.2, beach) + (1 - beach) * 1.5 * bumps * smooth(EDGE + 2, EDGE + 12, a) - smooth(coastAt, coastAt + 50, a) * 9;

@@ -52,6 +52,7 @@ export function showSummary(welcome){
   $('stats').classList.remove('show');
   $('sum-eyebrow').textContent = welcome ? 'Welcome back · Quick reminder' : 'Step 03 · Your layout';
   $('sum-title').textContent = welcome ? 'Your buttons.' : "You're set.";
+  $('sum-note').innerHTML = welcome && app.game.recap?.() || '';
   $('sum-play').innerHTML = `${glyph(app.game.confirm())} ${app.game.cta}`;
   showScreen('summary');
   buildLayout($('sum-pad'), $('list'));
@@ -74,6 +75,7 @@ export function openPause(){
   hideHud();
   $('pause-confirm').innerHTML = `${glyph(app.game.confirm())} Select <span style="margin-left:18px">${glyph({t:'b', i:BTN.start})}</span> Resume`;
   renderPause();
+  $('pause-note').innerHTML = app.game.pauseNote?.() || '';
   showScreen('pause');
   buildLayout($('pause-pad'), $('pause-list'));
   sfx(392, .15, 'sine', .04);

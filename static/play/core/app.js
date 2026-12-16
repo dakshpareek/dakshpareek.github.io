@@ -2,7 +2,8 @@ import {poll} from './input.js';
 import {connectTick, discoverTick} from './calibrate.js';
 import {summaryTick, pauseTick} from './menus.js';
 
-// game: {id, actions, cta, confirm(): Binding, start(welcome), play(), pauseItems: [label, fn][], resumed?(), modes: {[mode]: tick(dt)}, draw(t, dt)}
+// game: {id, actions, cta, confirm(): Binding, start(welcome), play(), pauseItems: [label, fn][], resumed?(), recap?(): html, pauseNote?(): html,
+//        modes: {[mode]: tick(dt)}, draw(t, dt)}
 export const app = {mode: 'connect', pausedMode: null, game: null, profile: null, entry: null};
 
 export function boot(game){

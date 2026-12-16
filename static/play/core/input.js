@@ -39,19 +39,22 @@ export const axisGlyph = bind => input.info.std ? `<span class="glyph">${FAMILIE
 export function axisValue(bind, dead = .25){
   const {cur, base} = input;
   if (input.info.std) {
-    let x = cur.a[0] || 0;
-    if (Math.abs(x) < dead) x = 0;
+    let x = outsideDeadZone(cur.a[0] || 0, dead);
     if (down(BTN.right)) x = 1; if (down(BTN.left)) x = -1;
     return x;
   }
   if (!bind) return 0;
   if (bind.t === 'b') return down(bind.i) ? 1 : 0;
   const v = ((cur.a[bind.i] || 0) - (base[bind.i] || 0)) * bind.s;
-  return Math.abs(v) < dead ? 0 : Math.max(-1, Math.min(1, v));
+  return outsideDeadZone(v, dead);
 }
+const outsideDeadZone = (v, dead) => Math.abs(v) < dead ? 0 : Math.sign(v) * Math.min(1, (Math.abs(v) - dead) / (1 - dead));
+const TRIGGER_FLOOR = .04;
 export function heldValue(bind){
-  if (!bind || bind.t !== 'b' || !down(bind.i)) return 0;
-  return input.cur.v[bind.i] || 1;
+  if (!bind || bind.t !== 'b') return 0;
+  const v = input.cur.v[bind.i] || 0;
+  if (v > TRIGGER_FLOOR) return Math.min(1, (v - TRIGGER_FLOOR) / (1 - TRIGGER_FLOOR));
+  return down(bind.i) ? 1 : 0;
 }
 
 export function rumble(ms = 60, strength = .5){

@@ -34,6 +34,7 @@ const SCREENS = `
   <div class="center stagger">
     <div class="eyebrow" id="sum-eyebrow">Step 03 · Your layout</div>
     <h1 id="sum-title">You're set.</h1>
+    <p class="lead" id="sum-note"></p>
     <div id="sum-pad"></div>
     <div id="list"></div>
     <div class="actions">
@@ -48,6 +49,7 @@ const SCREENS = `
     <div class="stagger">
       <div class="eyebrow">Paused</div>
       <h1>Your buttons.</h1>
+      <div id="pause-note"></div>
       <div class="menu" id="pause-menu"></div>
       <div class="cta" id="pause-confirm" style="color:var(--dim)"></div>
     </div>
