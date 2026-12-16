@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controller First</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="core/ui.css">
+<style>
+  main{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:36px;padding:72px 6vw 6vh;overflow-y:auto}
+  .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3vw;width:100%;max-width:1240px}
+  .tile{display:flex;flex-direction:column;gap:18px;padding:16px 16px 24px;border-radius:22px;border:1.5px solid var(--faint);
+    background:rgba(255,255,255,.03);color:inherit;text-decoration:none;transition:border-color .2s,background .2s,transform .3s cubic-bezier(.2,.8,.2,1)}
+  .tile img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;filter:saturate(.85) brightness(.8);transition:filter .3s}
+  .tile b{font:700 clamp(28px,3.4vw,44px)/1 var(--display);letter-spacing:-.035em;padding:0 8px}
+  .tile span{color:var(--dim);padding:0 8px}
+  .tile.on{border-color:var(--lime);background:var(--lime-soft);transform:translateY(-4px)}
+  .tile.on img{filter:none}
+  .hint{display:flex;gap:28px;font:700 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+  @media (max-width:700px){ .tiles{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+<div id="tag"></div>
+<main>
+  <div class="eyebrow">Controller First</div>
+  <div class="tiles">
+    <a class="tile on" href="ridge/"><img src="screenshots/5-level-platforms.jpg" alt=""><b>The Ridge</b><span>A short platformer. Run, jump, boost and dash to the summit.</span></a>
+    <a class="tile" href="coastline/"><img src="screenshots/coastline-golden.jpg" alt=""><b>Coastline</b><span>An endless drive along the sea, from golden hour into the night.</span></a>
+  </div>
+  <div class="hint" id="hint">Press any button on your controller</div>
+</main>
+<script type="module">
+import {input, poll, just, usePad, learnPad} from './core/input.js';
+import {FAMILIES, buttonLabels} from './core/pad.js';
+import {BTN} from './core/profile.js';
+
+const tiles = [...document.querySelectorAll('.tile')];
+let sel = 0, stickHeld = false;
+
+function select(i){
+  sel = (i + tiles.length) % tiles.length;
+  tiles.forEach((t, k) => t.classList.toggle('on', k === sel));
+}
+tiles.forEach((t, i) => t.addEventListener('mouseenter', () => select(i)));
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') select(sel + (e.key === 'ArrowLeft' ? -1 : 1));
+  if (e.key === 'Enter') tiles[sel].click();
+});
+
+function connect(){
+  const gp = [...navigator.getGamepads()].find(p => p?.buttons.some(b => b.pressed));
+  if (!gp) return;
+  usePad(gp); learnPad(gp);
+  const {std, family} = input.info;
+  document.getElementById('tag').innerHTML = `<i></i>${std ? FAMILIES[family].name : 'Controller · custom layout'} connected`;
+  document.getElementById('hint').innerHTML = `<span>◀ ▶ Choose</span><span>${std ? buttonLabels(family)[0] : 'Any button'} Play</span>`;
+}
+
+function tick(){
+  if (input.index == null) connect();
+  else if (!poll()) input.index = null;
+  else {
+    const x = input.cur.a[0] || 0, std = input.info.std;
+    if (Math.abs(x) > .6 && !stickHeld) select(sel + Math.sign(x));
+    stickHeld = Math.abs(x) > .3;
+    if (std && just(BTN.left)) select(sel - 1);
+    if (std && just(BTN.right)) select(sel + 1);
+    const confirm = std ? just(0) || just(BTN.start) : input.cur.b.some((_, i) => just(i));
+    if (confirm) return location.href = tiles[sel].href;
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
