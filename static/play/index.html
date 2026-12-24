@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="v32/core/ui.css">
+<link rel="stylesheet" href="v33/core/ui.css">
 <style>
   main{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:36px;padding:72px 6vw 6vh;overflow-y:auto}
   .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3vw;width:100%;max-width:1240px}
@@ -20,6 +20,7 @@
   .tile.on{border-color:var(--lime);background:var(--lime-soft);transform:translateY(-4px)}
   .tile.on img{filter:none}
   .hint{display:flex;gap:28px;font:700 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+  .credits{position:fixed;left:6vw;bottom:24px;font:500 12px var(--mono);color:var(--dim)}
   @media (max-width:700px){ .tiles{grid-template-columns:1fr} }
 </style>
 </head>
@@ -28,17 +29,18 @@
 <main>
   <div class="eyebrow">Controller First</div>
   <div class="tiles">
-    <a class="tile on" href="ridge/"><img src="v32/tiles/ridge.jpg" alt=""><b>The Ridge</b><span>A short platformer. Run, jump, boost and dash to the summit.</span></a>
-    <a class="tile" href="coastline/"><img src="v32/tiles/coastline.jpg" alt=""><b>Coastline</b><span>A road trip down India's west coast, from Mumbai to Kochi.</span></a>
+    <a class="tile on" href="ridge/"><img src="v33/tiles/ridge.jpg" alt=""><b>The Ridge</b><span>A short platformer. Run, jump, boost and dash to the summit.</span></a>
+    <a class="tile" href="coastline/"><img src="v33/tiles/coastline.jpg" alt=""><b>Coastline</b><span>A road trip down India's west coast, from Mumbai to Kochi.</span></a>
   </div>
+  <a class="credits" href="credits.html">Sound credits</a>
   <div class="hint" id="hint">Press any button on your controller</div>
 </main>
 <script type="module">
-import './v32/core/fullscreen.js';
-import './v32/core/audio.js';
-import {input, poll, just, usePad, learnPad} from './v32/core/input.js';
-import {FAMILIES, buttonLabels} from './v32/core/pad.js';
-import {BTN} from './v32/core/profile.js';
+import './v33/core/fullscreen.js';
+import './v33/core/audio.js';
+import {input, poll, just, usePad, learnPad} from './v33/core/input.js';
+import {FAMILIES, buttonLabels} from './v33/core/pad.js';
+import {BTN} from './v33/core/profile.js';
 
 const tiles = [...document.querySelectorAll('.tile')];
 let sel = 0, stickHeld = false;
