@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="core/ui.css">
+<link rel="stylesheet" href="v32/core/ui.css">
 <style>
   main{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:36px;padding:72px 6vw 6vh;overflow-y:auto}
   .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3vw;width:100%;max-width:1240px}
@@ -28,17 +28,17 @@
 <main>
   <div class="eyebrow">Controller First</div>
   <div class="tiles">
-    <a class="tile on" href="ridge/"><img src="tiles/ridge.jpg" alt=""><b>The Ridge</b><span>A short platformer. Run, jump, boost and dash to the summit.</span></a>
-    <a class="tile" href="coastline/"><img src="tiles/coastline.jpg" alt=""><b>Coastline</b><span>A road trip down India's west coast, from Mumbai to Kochi.</span></a>
+    <a class="tile on" href="ridge/"><img src="v32/tiles/ridge.jpg" alt=""><b>The Ridge</b><span>A short platformer. Run, jump, boost and dash to the summit.</span></a>
+    <a class="tile" href="coastline/"><img src="v32/tiles/coastline.jpg" alt=""><b>Coastline</b><span>A road trip down India's west coast, from Mumbai to Kochi.</span></a>
   </div>
   <div class="hint" id="hint">Press any button on your controller</div>
 </main>
 <script type="module">
-import './core/fullscreen.js';
-import './core/audio.js';
-import {input, poll, just, usePad, learnPad} from './core/input.js';
-import {FAMILIES, buttonLabels} from './core/pad.js';
-import {BTN} from './core/profile.js';
+import './v32/core/fullscreen.js';
+import './v32/core/audio.js';
+import {input, poll, just, usePad, learnPad} from './v32/core/input.js';
+import {FAMILIES, buttonLabels} from './v32/core/pad.js';
+import {BTN} from './v32/core/profile.js';
 
 const tiles = [...document.querySelectorAll('.tile')];
 let sel = 0, stickHeld = false;
