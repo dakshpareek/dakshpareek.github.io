@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {input, just, glyph, axisGlyph, axisValue, heldValue, rumble} from '../core/input.js';
-import {ctx, master, sfx, soundItem} from '../core/audio.js';
+import {ctx, master, playSound, soundItem} from '../core/audio.js';
 import {paintPad} from '../core/pad.js';
 import {$, hud, showScreen, toast, flash} from '../core/ui.js';
 import {hideHud, showReminder, bindingFor, placePrompt} from '../core/coach.js';
@@ -12,16 +12,24 @@ import {createRoad, EDGE} from './road.js';
 import {newCar, stepCar, autopilot, onRoad, gripLoad, driverControls, frontWheelRight} from './car.js';
 import {newGuide, guideCar, atStall, STALL_AHEAD} from './guide.js';
 import {createStall} from './stall.js';
-import {createWorld, dayName} from './world.js';
+import {createWorld, blobTexture, dayName} from './world.js';
 import {createTrip} from './trip.js';
+import {createTraffic, keepApart, autoPlan, blockedAhead} from './traffic.js';
+import {createVehicles} from './vehicles.js';
 import {createSound} from './sound.js';
 import {rumbleFor} from './feel.js';
+import {newVisit, tickVisit, inBay} from './visit.js';
+import {createStops, LANDMARK_OUT} from './stops.js';
+import {createPanorama} from './panorama.js';
+import {loadCards, keepCard, showCard, hideCard} from './postcards.js';
 
 const DAY_SECONDS = 360, SEED = 7, SAVE_KEY = 'coastline:trip:v1', SAVE_EVERY = 4;
 const trip = createTrip();
-const road = createRoad(SEED, trip.shape);
+const road = createRoad(SEED, trip.shape, trip.stops);
 const world = createWorld($('world'), road, trip);
 const stall = createStall(world.scene, road);
+const traffic = createTraffic(trip, road), drawTraffic = createVehicles(world.scene, road, blobTexture());
+const stops = createStops(world.scene, road, trip.stops), panorama = createPanorama(world.renderer), postcards = loadCards();
 const sound = createSound(ctx, master);
 const VIEWS = ['Chase view', 'Cockpit view', 'Cinematic view'];
 
@@ -45,6 +53,7 @@ const CORE = [
   {id:'brake', word:'Brake', note:'Hold', ask:'How do you want to brake?', line:'The car is rolling. Slow it down your way.', again:'Again, to keep it.', hint:6, hold:HOLD},
 ];
 const LATER = [
+  {id:'horn', word:'Horn', note:'Honk', ask:'Want a horn?', line:'Something is in the way. Press the button you want for the horn.', again:'Again, to keep it.', hint:0, hold:TAP},
   {id:'camera', word:'Camera', note:'Change view', ask:'Want to look around?', line:'Press the button you want for the camera.', again:'Again, to keep it.', hint:3, hold:TAP},
   {id:'auto', word:'Auto-drive', note:'Sit back', ask:'Want the car to drive for a while?', line:'Press the button you want for auto-drive.', again:'Again, to take the wheel back.', hint:2, hold:TAP},
 ];
@@ -55,6 +64,7 @@ function startDrive({fresh}){
   if (fresh) { car = newCar(car.s); auto = false; region = null; offered.clear(); }
   app.mode = 'play';
   offT = laterT = 0; offRoadHelp = false;
+  if (fresh) endVisit();
   hideHud(); hideAsk(); asking = null;
   $('stats').classList.add('show');
   showScreen('none');
@@ -65,18 +75,19 @@ const tapped = id => { const b = bindingFor(id); return asking?.action.id !== id
 function setAuto(on, quiet = false){
   auto = on;
   if (!quiet) toast(on ? `Auto-drive <span style="color:var(--lime)">on</span>` : 'Auto-drive off');
-  sfx(on ? 660 : 440, .15, 'sine', .05, on ? 1.5 : .7);
+  playSound('select', {rate: on ? 1.2 : .8});
 }
+function honk(){ sound.horn(traffic.honk(car)); }
 function nextView(quiet = false){
   view = (view + 1) % VIEWS.length;
   if (!quiet) toast(VIEWS[view]);
-  sfx(540, .06, 'triangle', .03);
+  playSound('tap');
 }
 
 // Setting up: the three controls the drive needs, asked one at a time while the car rolls, then a stop for chai.
 function setUp(){
   hideHud();
-  auto = false; view = 0; single = false; guide = newGuide(); stall.hide();
+  auto = false; view = 0; single = false; guide = newGuide(); stall.hide(); traffic.clear(); endVisit();
   app.mode = 'ask';
   $('stats').classList.remove('show');
   showScreen('none');
@@ -107,12 +118,12 @@ function finishSetUp(){
 function changeControl(action){
   const driving = CORE.includes(action);
   resume();
-  hideHud();
+  hideHud(); endVisit();
   auto = false;
   if (driving) { app.mode = 'ask'; single = true; stage = action.id; guide = newGuide(); view = 0; $('stats').classList.remove('show'); }
   asking = ask(action, {eyebrow: 'Change a control', quiet: driving && action.id !== 'accel' ? ['accel', 'steer'] : []});
 }
-const changeItems = () => [...ACTIONS.map(a => [`${a.word} ${a.kind === 'axis' ? axisGlyph(bindingFor(a.id)) : bindingFor(a.id) ? glyph(bindingFor(a.id)) : ''}`, () => changeControl(a)]), ['Back', () => openSubmenu(app.game.pauseItems)]];
+const changeItems = () => [...ACTIONS.map(a => [`${a.word} ${a.kind === 'axis' ? axisGlyph(bindingFor(a.id)) : bindingFor(a.id) ? glyph(bindingFor(a.id)) : ''}`, () => changeControl(a)]), ['Back', () => openSubmenu(pauseItems)]];
 
 const steerBinding = () => stage === 'steer' ? asking.binding : bindingFor('steer');
 function askTick(dt){
@@ -129,29 +140,32 @@ function askTick(dt){
     if (stall.s - car.s < 40) stall.place(car.s + 60);
   } else if (done) askNext();
   if (stage === 'stop' && atStall(car, stall.s)) {
-    if (stoppedT === 0) { toast('Chai stop'); sfx(523, .4, 'sine', .05, 1.5); }
+    if (stoppedT === 0) { toast('Chai stop'); sound.chai(); }
     if ((stoppedT += dt) > 1.8) finishSetUp();
   }
 }
 
-// The two extras wait for a quiet stretch. Ignore the question and it goes away until the next drive. A button tried once is kept.
+// The horn is offered the first time something slow is in front. The other two wait for a quiet stretch. Ignore the question and it goes away until the next drive. A button tried once is kept.
 const LATER_AFTER = 25, LATER_AT_MOST = 90, LATER_GIVE_UP = 14;
 function laterTick(dt){
   if (asking) {
     const {id} = asking.action, done = asking.tick(dt), givenUp = asking.idle > LATER_GIVE_UP;
-    if (asking.event === 'counted' || done) id === 'camera' ? nextView(true) : setAuto(!auto, true);
+    if (asking.event === 'counted' || done) ({camera: () => nextView(true), auto: () => setAuto(!auto, true), horn: honk})[id]();
     if (givenUp && asking.binding) asking.keep();
     if (done || givenUp) { offered.add(id); asking = null; laterT = 0; hideAsk(); }
     return;
   }
-  const action = LATER.find(a => !bindingFor(a.id) && !offered.has(a.id));
-  if (!action || car.speed < 10 || !onRoad(car) || auto) return;
+  const wanted = LATER.filter(a => !bindingFor(a.id) && !offered.has(a.id)), heldUp = blockedAhead(traffic.things, car);
+  const action = heldUp && wanted.find(a => a.id === 'horn') || wanted.find(a => a.id !== 'horn');
+  if (!action || !onRoad(car) || auto) return;
+  if (action.id === 'horn') { asking = ask(action, {eyebrow: 'One more thing', quiet: ['accel', 'steer', 'brake']}); return; }
+  if (car.speed < 10 || heldUp) return;
   laterT += dt;
   if (laterT > LATER_AFTER && !bendAhead() || laterT > LATER_AT_MOST) asking = ask(action, {eyebrow: 'One more thing', quiet: ['accel', 'steer', 'brake']});
 }
 
 function offRoadTick(dt){
-  offT = onRoad(car) || auto ? 0 : offT + dt;
+  offT = onRoad(car) || auto || trip.stops.some(stop => inBay(stop, car)) ? 0 : offT + dt;
   if (!asking && !offRoadHelp && offT > 5) {
     offRoadHelp = true;
     showReminder({eyebrow:'Reminder', title:'Back to the road.', need:['accel'],
@@ -174,7 +188,7 @@ function tripTick(dt){
     const first = region === null;
     region = here;
     if (!arrived) showBanner(first && here.index === 0 ? `${here.state} · Start of the trip` : here.state, here.welcome, `Next · ${townText(car.s)}`);
-    if (!first) { sfx(523, .3, 'sine', .05, 1.5); saveTrip(); }
+    if (!first) { playSound('arrive'); saveTrip(); }
   }
   const town = trip.lastTown(car.s);
   if (town !== lastTown) {
@@ -186,7 +200,7 @@ function tripTick(dt){
     const end = trip.towns.at(-1);
     showBanner(`Trip complete · ${trip.length / 1000} km`, `You made it to ${end.name}.`, 'The road goes on along the backwaters. Keep driving.');
     flash(); rumble(200, .6);
-    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => sfx(f, .5, 'sine', .05), i * 140));
+    [1, 1.26, 1.5, 2].forEach((rate, i) => playSound('saved', {rate, delay: i * .14}));
     saveTrip();
   }
   if ((saveT += dt) > SAVE_EVERY) { saveT = 0; saveTrip(); }
@@ -218,11 +232,12 @@ function progressStrip(){
 }
 
 const RUMBLE_EVERY = .1, HARD_BRAKE = .6, HARD_BRAKE_SPEED = 12;
-let rumbleWait = 0, rumbleGear = 1, hardBraking = false;
+let heldBack = 0, rumbleWait = 0, rumbleGear = 1, hardBraking = false;
 function rumbleTick(dt){
   const gear = car.gearbox.gear, hard = controls.brake > HARD_BRAKE && car.speed > HARD_BRAKE_SPEED;
   rumbleWait -= dt;
-  if (hard && !hardBraking) { rumble(160, .7, .35); rumbleWait = .16; }
+  if (heldBack > .5 && rumbleWait <= 0) { rumble(90, .35, .2); rumbleWait = .12; }
+  else if (hard && !hardBraking) { rumble(160, .7, .35); rumbleWait = .16; }
   else if (gear > rumbleGear) { rumble(70, .3, .1); rumbleWait = .07; }
   else if (rumbleWait <= 0) {
     const {strong, weak} = rumbleFor({load: gripLoad(car), offRoad: !onRoad(car), speed: car.speed});
@@ -233,19 +248,84 @@ function rumbleTick(dt){
 
 function moveCar(dt){
   const s0 = car.s;
+  traffic.tick(car, dt, {spawn: app.mode !== 'ask'});
   stepCar(car, road, controls, dt);
+  heldBack = keepApart(car, traffic.things, dt);
   driven += Math.max(0, car.s - s0);
   rumbleTick(dt);
 }
 
+// A viewpoint: park in the lay-by and the engine stops, the camera drifts to the landmark, and the real place fades in as a 360 photo.
+// Pressing drive goes back to the road and keeps a postcard of the last view.
+const PHOTO_FROM = 1200, FADE = .65, CARD_AFTER = 2.5, RIGHT_STICK = 2, LOOK_DEAD = .15;
+let visit = newVisit(), inPhoto = false, cut = null;
+const fadeTo = then => { cut = {t: FADE, then}; $('fade').classList.add('show'); };
+function fadeTick(dt){
+  if (!cut || (cut.t -= dt) > 0) return;
+  cut.then(); cut = null;
+  $('fade').classList.remove('show');
+}
+function endVisit(){ visit = newVisit(); inPhoto = false; cut = null; $('fade').classList.remove('show'); hideCard(); }
+const parked = () => visit.phase !== 'road';
+
+function visitHint(){
+  const {name, region: at, credit} = visit.stop, looking = visit.phase === 'photo';
+  const look = input.info.std ? {t: 'a', i: RIGHT_STICK, s: 1} : bindingFor('steer');
+  $('visit').innerHTML = `<div class="eyebrow">${at.name} · ${at.state}</div><div class="title">${name}</div>
+    <div class="line">${looking ? `${axisGlyph(look)} Look around <span style="width:10px"></span>` : ''}${glyph(bindingFor('accel'))} Drive on</div>${looking ? `<div class="credit">${credit}</div>` : ''}`;
+}
+function lookAround(){
+  if (!input.info.std) return [axisValue(bindingFor('steer'), LOOK_DEAD), 0];
+  const axis = i => axisValue({t: 'a', i, s: 1}, LOOK_DEAD), further = (a, b) => Math.abs(a) > Math.abs(b) ? a : b;
+  return [further(axis(RIGHT_STICK), axisValue(bindingFor('steer'), LOOK_DEAD)), further(axis(RIGHT_STICK + 1), axis(1))];
+}
+function keepPostcard(){
+  (inPhoto ? panorama : world).render();
+  const {id, name, region: at} = visit.stop;
+  showCard(keepCard(postcards, world.renderer.domElement, {id, name, place: at.name}));
+  offerPostcards();
+  playSound('saved');
+}
+function stopTick(dt){
+  const stayed = visit.phase === 'photo' || visit.t > CARD_AFTER;
+  const event = tickVisit(visit, {stops: trip.stops, car, photoReady: panorama.ready, driving: held('accel') > .3}, dt);
+  if (event === 'arrive') {
+    app.mode = 'visit'; auto = false;
+    asking = null; hideAsk(); hideHud(); offRoadHelp = false;
+    $('stats').classList.remove('show');
+    visitHint();
+    playSound('arrive');
+  } else if (event === 'photo') {
+    panorama.face(visit.stop.face);
+    fadeTo(() => { inPhoto = true; visitHint(); });
+  } else if (event === 'leave') {
+    app.mode = 'play';
+    $('stats').classList.add('show');
+    if (stayed) keepPostcard();
+    if (inPhoto || cut) fadeTo(() => { inPhoto = false; lastView = -1; });
+  }
+}
+function visitTick(dt){
+  if (input.info.std && just(BTN.start)) return openPause();
+  controls = {steer: 0, throttle: 0, brake: 0};
+  car.speed = 0;
+  moveCar(dt);
+  if (inPhoto) panorama.look(...lookAround(), dt);
+  stopTick(dt);
+}
+
 function playTick(dt){
   if (input.info.std && just(BTN.start)) return openPause();
+  if (parked()) { app.mode = 'visit'; return; }
+  stopTick(dt);
+  if (parked()) return;
   laterTick(dt);
   if (tapped('auto')) setAuto(!auto);
   if (tapped('camera')) nextView();
+  if (tapped('horn')) honk();
   const pads = {stick: axisValue(bindingFor('steer'), .12), throttle: held('accel'), brake: held('brake')};
   if (auto && (Math.abs(pads.stick) > .6 || pads.brake > .3)) setAuto(false);
-  controls = auto ? autopilot(car, road) : driverControls(pads);
+  controls = auto ? autopilot(car, road, autoPlan(car, traffic.things)) : driverControls(pads);
   moveCar(dt);
   if (stall.s && car.s > stall.s + 100) stall.hide();
   offRoadTick(dt);
@@ -288,7 +368,19 @@ function roadAhead(eyeHeight){
   return ahead.set(p.x, surface(s, car.lateral) + eyeHeight, p.z);
 }
 
+// Beside the car on the square, far enough along the road to fit the whole landmark, creeping closer.
+function placeVisitCamera(dt){
+  const {stop, t} = visit, side = car.s > stop.s ? 1 : -1, s = stop.s + side * (Math.max(27, Math.abs(car.s - stop.s) + 9) - Math.min(6, t * .35));
+  const eye = road.place(s, 7.5), target = road.place(stop.s, LANDMARK_OUT), y = road.height(stop.s), rate = ease(1.1, dt);
+  cam.position.lerp(look.set(eye.x, road.height(s) + 2.1, eye.z), rate);
+  aim.lerp(look.set(target.x, y + 8.5, target.z), rate);
+  cam.lookAt(aim);
+  world.car.cockpit(false);
+  lastView = view === 0 ? 0 : -1;
+}
+
 function placeCamera(dt){
+  if (parked()) return placeVisitCamera(dt);
   const flat = Math.hypot(fwd.x, fwd.z), fx = fwd.x / flat, fz = fwd.z / flat, settled = lastView === view;
   beside += ((app.mode === 'connect' ? 1 : 0) - beside) * ease(1.6, dt);
   if (view === 0) {
@@ -326,25 +418,48 @@ function townDistance(s){
 function listen(dt){
   if (ctx.state !== 'running') return;
   const box = car.gearbox;
-  sound.update({rpm: box.rpm, gear: box.gear, shifting: box.shifting > 0, throttle: controls.throttle, brake: controls.brake,
-    speed: car.speed, load: gripLoad(car), offRoad: !onRoad(car), active: app.mode === 'play' || app.mode === 'ask', cockpit: view === 1,
-    mix: trip.mix(car.s), shape: trip.shape(car.s), lateral: car.lateral, day, townDistance: townDistance(car.s)}, dt);
+  sound.update({rpm: box.rpm, gear: box.gear, shifting: box.shifting > 0, throttle: controls.throttle,
+    speed: car.speed, load: gripLoad(car), offRoad: !onRoad(car), active: app.mode === 'play' || app.mode === 'ask', cockpit: view === 1 && !parked(), parked: parked(),
+    mix: trip.mix(car.s), shape: trip.shape(car.s), lateral: car.lateral, day, townDistance: townDistance(car.s), things: traffic.things, car,
+    stallDistance: stall.s == null ? Infinity : Math.abs(stall.s - car.s)}, dt);
 }
 
 function draw(t){
   const dt = Math.min(.05, (t - lastT) / 1000);
   world.adaptPixelRatio(t - lastT); lastT = t;
   world.track(car.s);
-  world.setDay(day);
+  const near = trip.stops.find(stop => Math.abs(stop.s - car.s) < PHOTO_FROM);
+  if (near) panorama.load(new URL(near.photo, import.meta.url).href); else panorama.unload();
+  fadeTick(dt);
+  $('visit').classList.toggle('show', app.mode === 'visit');
+  const lampsOn = world.setDay(day);
+  drawTraffic(traffic.things, lampsOn);
+  stops.show(car.s, lampsOn);
   placeCar(dt);
   placeCamera(dt);
-  world.render();
+  (inPhoto ? panorama : world).render();
   listen(dt);
   if (app.mode === 'play') {
     look.copy(pos).addScaledVector(up, 2.2).project(cam);
     placePrompt((look.x + 1) / 2 * innerWidth, (1 - look.y) / 2 * innerHeight - 6);
   }
 }
+
+const pauseItems = [
+  ['Resume', resume],
+  ['Change a control', () => openSubmenu(changeItems())],
+  ['Set up controls again', setUpAgain],
+  ['Start the trip over', startOver],
+  soundItem,
+  ['All games', () => { location.href = '../'; }],
+];
+function openPostcards(){
+  showCard(postcards[0], {large: true});
+  openSubmenu([...postcards.map(card => [card.name, () => showCard(card, {large: true})]), ['Back', () => { hideCard(); openSubmenu(pauseItems); }]]);
+}
+const postcardsItem = ['Postcards', openPostcards];
+const offerPostcards = () => { if (postcards.length && !pauseItems.includes(postcardsItem)) pauseItems.splice(1, 0, postcardsItem); };
+offerPostcards();
 
 boot({
   id: 'coastline',
@@ -359,20 +474,14 @@ boot({
   play: () => startDrive({fresh: true}),
   recap,
   pauseNote: progressStrip,
-  pauseItems: [
-    ['Resume', resume],
-    ['Change a control', () => openSubmenu(changeItems())],
-    ['Set up controls again', setUpAgain],
-    ['Start the trip over', startOver],
-    soundItem,
-    ['All games', () => { location.href = '../'; }],
-  ],
-  modes: {ask: askTick, play: dt => { playTick(dt); paintPad(hud.miniWrap); }},
+  pauseItems,
+  resumed: hideCard,
+  modes: {ask: askTick, visit: visitTick, play: dt => { playTick(dt); paintPad(hud.miniWrap); }},
   draw,
 });
 
 addEventListener('pagehide', saveTrip);
 addEventListener('visibilitychange', () => { if (document.hidden) saveTrip(); });
 if (new URLSearchParams(location.search).has('debug')) {
-  window.coastline = {trip, world, sound, get car(){ return car; }, jump(s){ car.s = s; carY = null; lastView = -1; }, auto: on => setAuto(on, true)};
+  window.coastline = {trip, world, sound, traffic, panorama, get visit(){ return visit; }, get car(){ return car; }, jump(s){ car.s = s; carY = null; lastView = -1; }, auto: on => setAuto(on, true), setDay(phase){ day = phase; }};
 }

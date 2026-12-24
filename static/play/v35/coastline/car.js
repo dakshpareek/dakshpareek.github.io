@@ -15,13 +15,13 @@ export const newCar = (s = START_S) => ({s, lateral: KEEP_LEFT, yaw: 0, speed: 0
 export const onRoad = car => Math.abs(car.lateral) <= EDGE;
 export const gripLoad = car => Math.abs(car.speed * car.yawRate) / (onRoad(car) ? GRIP : GRASS_GRIP);
 
-export function autopilot(car, road){
+export function autopilot(car, road, {lateral = KEEP_LEFT, maxSpeed = CRUISE} = {}){
   const v = Math.max(car.speed, 4), ahead = Math.max(10, v * 1.1);
-  const want = Math.atan2(KEEP_LEFT - car.lateral, ahead);
+  const want = Math.atan2(lateral - car.lateral, ahead);
   const turn = road.curvature(car.s) * v + 2.4 * (want - car.yaw);
   let bend = 0;
   for (let d = 0; d <= 120; d += 20) bend = Math.max(bend, Math.abs(road.curvature(car.s + d)));
-  const target = Math.min(CRUISE, Math.sqrt(2.4 / Math.max(bend, 1e-4)));
+  const target = Math.min(maxSpeed, Math.sqrt(2.4 / Math.max(bend, 1e-4)));
   return {
     steer: Math.max(-1, Math.min(1, turn / (v * steerRate(v)))),
     throttle: Math.max(0, Math.min(1, (target - car.speed) * .6)),

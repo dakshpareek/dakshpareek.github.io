@@ -1,5 +1,5 @@
 import {input, glyph, axisGlyph, axisValue, rumble} from './input.js';
-import {sfx} from './audio.js';
+import {playSound} from './audio.js';
 import {padSVG, ping, setClass, chipsHTML} from './pad.js';
 import {$, hud, toast, flash} from './ui.js';
 import {app} from './app.js';
@@ -42,7 +42,7 @@ function tryBind(def){
   saveProfile(app.profile);
   if (def.kind === 'axis') { toast(`${def.word} <span style="color:var(--dim)">→</span> ${glyph(b)}`); rumble(80,.5); return true; }
   toast(`${def.word} <span style="color:var(--dim)">→</span> ${glyph(b)} <span style="color:var(--lime)">saved</span>`);
-  rumble(90, .6); sfx(660, .18, 'sine', .06, 1.5); flash();
+  rumble(90, .6); playSound('saved'); flash();
   return true;
 }
 
@@ -84,7 +84,7 @@ export function coachDone(){
   miniWrap.querySelectorAll('.cap').forEach(c => c.classList.remove('hint'));
   miniWrap.querySelectorAll('.ping.loop').forEach(p => p.remove());
   promptEl.classList.remove('show'); promptOn = false;
-  sfx(784, .22, 'sine', .05, 1.33);
+  playSound('saved', {rate: 1.2});
   setTimeout(() => { if (token === coachToken) { lessonEl.classList.remove('show'); miniEl.classList.remove('show'); } }, 1100);
 }
 export function showReminder({eyebrow, title, html, need}){

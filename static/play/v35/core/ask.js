@@ -1,6 +1,6 @@
 // Asks "How do you want to ...?" over the running game. The game keeps drawing and reacts to ask.binding while the player tries it.
 import {input, glyph, rumble} from './input.js';
-import {sfx} from './audio.js';
+import {playSound} from './audio.js';
 import {padSVG, chipsHTML, paintPad, ping, setClass} from './pad.js';
 import {$, toast, flash} from './ui.js';
 import {app} from './app.js';
@@ -56,11 +56,11 @@ export function ask(action, {eyebrow, quiet = []}){
     paintBars(out.bars);
     paintPad(padEl);
     if (out.event === 'picked' || out.event === 'switched') {
-      mark(controlIds(chosen, std)); sfx(520, .1);
+      mark(controlIds(chosen, std)); playSound('tap');
       if (!steering) line.innerHTML = `${out.event === 'switched' ? 'Changed to' : 'Good.'} ${glyph(chosen)}${action.hold > .2 ? ' Keep holding.' : ''}`;
     }
     if (out.event === 'counted') {
-      rumble(70, .4); sfx(690, .15);
+      rumble(70, .4); playSound('select');
       line.innerHTML = steering ? `${glyph(chosen)} Now ${word(question.missing)}.` : `${glyph(chosen)} ${action.again} <span class="dim">Or press another button.</span>`;
     }
     if (out.event === 'taken') {
@@ -76,7 +76,7 @@ export function ask(action, {eyebrow, quiet = []}){
     bindings[action.id] = chosen;
     saveProfile(app.profile);
     toast(`${action.word} <span style="color:var(--dim)">→</span> ${glyph(chosen)} <span style="color:var(--lime)">yours</span>`);
-    rumble(150, .6); sfx(660, .3, 'sine', .06, 1.5); flash();
+    rumble(150, .6); playSound('saved'); flash();
   }};
   return self;
 }

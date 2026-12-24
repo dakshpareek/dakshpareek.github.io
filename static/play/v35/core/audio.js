@@ -31,6 +31,29 @@ const paint = () => { button.hidden = ctx.state === 'running'; };
 ctx.addEventListener('statechange', paint);
 paint();
 
+export async function loadSound(url){
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${response.status} for ${url}`);
+  return ctx.decodeAudioData(await response.arrayBuffer());
+}
+export function playBuffer(buffer, {volume, rate = 1, delay = 0, into = master}){
+  const {context} = into;
+  if (context.state !== 'running') return;
+  const source = context.createBufferSource(), level = context.createGain();
+  source.buffer = buffer; source.playbackRate.value = rate;
+  level.gain.value = volume;
+  source.connect(level).connect(into);
+  source.start(context.currentTime + delay);
+}
+
+const menuSounds = {};
+for (const name of ['tap', 'select', 'saved', 'arrive']) {
+  loadSound(new URL(`./sounds/${name}.ogg`, import.meta.url)).then(buffer => { menuSounds[name] = buffer; });
+}
+export function playSound(name, {volume = .16, rate = 1, delay = 0} = {}){
+  if (menuSounds[name]) playBuffer(menuSounds[name], {volume, rate, delay});
+}
+
 export function sfx(freq = 660, dur = .09, type = 'sine', vol = .05, slide = 0){
   if (ctx.state !== 'running') return;
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;

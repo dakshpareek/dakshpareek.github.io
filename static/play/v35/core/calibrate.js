@@ -1,5 +1,5 @@
 import {input, usePad, learnPad, axisMoved, rumble} from './input.js';
-import {sfx} from './audio.js';
+import {playSound} from './audio.js';
 import {FAMILIES, buttonLabels, padSVG, ping, paintPad, setClass, chipsHTML} from './pad.js';
 import {$, showScreen, flash} from './ui.js';
 import {hideHud} from './coach.js';
@@ -14,7 +14,7 @@ export function connectTick(){
 function choose(gp){
   const resuming = app.pausedMode && input.info && input.info.id === gp.id;
   usePad(gp);
-  sfx(440, .25, 'sine', .06, 2); rumble(120, .4);
+  playSound('saved'); rumble(120, .4);
   if (resuming) { app.mode = app.pausedMode; app.pausedMode = null; showScreen(app.mode === 'play' ? 'none' : app.mode); return; }
   app.pausedMode = null;
   learnPad(gp);
@@ -84,7 +84,7 @@ export function discoverTick(dt){
   }
   if (fresh.length) {
     fresh.forEach(id => found.add(id));
-    rumble(40, .3); sfx(520 + found.size * 40, .12, 'sine', .05);
+    rumble(40, .3); playSound('tap', {rate: 1 + found.size * .04});
     renderDiscover();
     const padEl = $('disc-pad');
     fresh.forEach(id => ping(padEl, id));
@@ -92,7 +92,7 @@ export function discoverTick(dt){
   paintPad($('disc-pad'));
 
   if (info.std && REQUIRED.every(id => found.has(id))) {
-    if (discDoneT === 0) { sfx(523, .5, 'sine', .06, 2); flash(); }
+    if (discDoneT === 0) { playSound('arrive'); flash(); }
     discDoneT += dt;
     if (discDoneT > 1.1) return finishDiscover();
   }

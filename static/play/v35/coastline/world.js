@@ -97,7 +97,7 @@ export function createWorld(canvas, road, trip){
 
   const ROWS = [600, 420, 300, 210, 150, 105, 75, 54, 40, 30, 22, 16, 11.5, 8, EDGE + .8];
   const DS = [...ROWS.map(d => -d), -EDGE, 0, EDGE, ...ROWS.slice().reverse()];
-  const WET = new THREE.Color('#a8957a'), MUD = new THREE.Color('#6d5d45');
+  const PAVING = new THREE.Color('#e6d9c2'), WET = new THREE.Color('#a8957a'), MUD = new THREE.Color('#6d5d45');
   const COLOURS = ['grassA', 'grassB', 'forest', 'soil', 'sand', 'cliff'];
   const looks = trip.regions.map(r => Object.fromEntries(COLOURS.map(key => [key, new THREE.Color(r.look[key])])));
   const P = Object.fromEntries(COLOURS.map(key => [key, new THREE.Color()]));
@@ -122,6 +122,7 @@ export function createWorld(canvas, road, trip){
         else if (d > 0 && y < f.y - 4) c.copy(P.cliff).lerp(P.grassA, wobble * .4);
         else c.copy(P.grassA).lerp(P.grassB, wobble).lerp(P.soil, P.soilAmt * smoothstep(.35, .75, patch))
           .lerp(P.forest, Math.min(1, Math.max(0, (y - f.y - 10) / 40)));
+        c.lerp(PAVING, road.paved(s, d));
         col.push(c.r, c.g, c.b);
       }
       if (i) for (let j = 0; j < n - 1; j++) { const a = (i - 1) * n + j, b = a + n; idx.push(a, a + 1, b, a + 1, b + 1, b); }
@@ -156,7 +157,7 @@ export function createWorld(canvas, road, trip){
     for (let i = 0; i < tries && y === null; i++) {
       if (i > 0 || at === null) d = (inland ? -1 : 1) * (EDGE + K.minFromVerge + rand() * (K.on === 'land' ? rand() : 1) * (K.maxFromVerge - K.minFromVerge));
       y = road.terrain(s, d);
-      if (!GROUND[K.on](y, inland, road.height(s))) y = null;
+      if (road.paved(s, d) || !GROUND[K.on](y, inland, road.height(s))) y = null;
     }
     if (y === null) return false;
     const f = road.frame(s), p = road.place(s, d, f), h = f.heading, toRoad = inland ? 1 : -1;
@@ -284,6 +285,7 @@ export function createWorld(canvas, road, trip){
     sun.color.copy(mix.sun); sun.intensity = mix.sunI;
     sun.position.copy(sunDir).lerp(MOON, mix.stars).multiplyScalar(500);
     car.lamps(mix.lamps);
+    return mix.lamps;
   }
 
   function resize(){
@@ -448,7 +450,7 @@ function profile(points, width){
   const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
   return new THREE.ExtrudeGeometry(shape, {depth: width, bevelEnabled: false}).translate(0, 0, -width / 2);
 }
-function blobTexture(){
+export function blobTexture(){
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,255,255,.55)'); r.addColorStop(1, 'rgba(255,255,255,0)');

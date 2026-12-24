@@ -1,6 +1,8 @@
 export const CHUNK = 200, STEP = 2, SAMPLES = CHUNK / STEP;
 export const LANE = 3.5, ROAD_HALF = 3.8, SHOULDER = 1.6, EDGE = ROAD_HALF + SHOULDER;
 export const BEND_FOLLOW = 60, ROAD_SINK = .25;
+// A stop has a flat paved square on the sea side of the road: full size for `half` metres each way along the road, gone after `taper` more.
+export const PLAZA = {half: 46, taper: 25, out: 44, drop: 10};
 const TURN = [.55, .35, .5];
 export const MAX_HEADING = TURN[0] + TURN[1] + TURN[2];
 
@@ -27,7 +29,7 @@ function noise2(x, y, seed){
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const lerp = (a, b, t) => a + (b - a) * t;
 
-export function createRoad(seed = 1, shape = () => FLAT){
+export function createRoad(seed = 1, shape = () => FLAT, stops = []){
   const heading = s => TURN[0] * noise1(s / 700, seed + 1) + TURN[1] * noise1(s / 260, seed + 2) + TURN[2] * shape(s).curve * noise1(s / 120, seed + 9);
   const height = s => { const p = shape(s); return 14 + p.lift + p.roll * (9 * noise1(s / 520, seed + 3) + 3 * noise1(s / 180, seed + 4)); };
   const dds = (f, s) => (f(s + .05) - f(s - .05)) / .1;
@@ -71,12 +73,18 @@ export function createRoad(seed = 1, shape = () => FLAT){
     if (Math.abs(d) <= EDGE) return road;
     const p = place(s, d, f), look = shape(s);
     const bumps = noise2(p.x / 90, p.z / 90, seed + 6) + .5 * noise2(p.x / 31, p.z / 31, seed + 7);
-    if (d > 0) return seawardHeight(road, d, Math.max(EDGE + 8, look.coast * (35 + 35 * (noise1(s / 400, seed + 5) + 1))), bumps);
+    if (d > 0) {
+      const natural = seawardHeight(road, d, Math.max(EDGE + 8, look.coast * (35 + 35 * (noise1(s / 400, seed + 5) + 1))), bumps), square = squareAt(s);
+      return square ? lerp(natural, lerp(road, Math.min(natural, -6), smooth(PLAZA.out, PLAZA.out + PLAZA.drop, d)), square) : natural;
+    }
     const land = inlandHeight(road, -d, p, bumps, look.hills);
     if (!look.lagoon) return land;
     const water = look.lagoon * smooth(-.4, -.1, noise2(p.x / 120, p.z / 120, seed + 10)) * smooth(EDGE + 10, EDGE + 26, -d);
     return lerp(land, -1.5, water);
   }
+  const squareAt = s => stops.reduce((most, stop) => Math.max(most, 1 - smooth(PLAZA.half, PLAZA.half + PLAZA.taper, Math.abs(s - stop.s))), 0);
+  // How much of the ground here is a stop's paved square, 0..1.
+  const paved = (s, d) => d > 0 && d < PLAZA.out + PLAZA.drop / 2 ? squareAt(s) : 0;
   const inlandHeight = (road, a, p, bumps, hills) =>
     road + hills * (smooth(EDGE + 1, EDGE + 45, a) * (5 + 9 * (bumps + 1.5)) + smooth(80, 500, a) * (40 + 30 * noise2(p.x / 400, p.z / 400, seed + 8)));
   function seawardHeight(road, a, coastAt, bumps){
@@ -84,5 +92,5 @@ export function createRoad(seed = 1, shape = () => FLAT){
     return lerp(road, 1.2, beach) + (1 - beach) * 1.5 * bumps * smooth(EDGE + 2, EDGE + 12, a) - smooth(coastAt, coastAt + 50, a) * 9;
   }
 
-  return {seed, chunk, frame, place, terrain, heading, height, curvature, slope};
+  return {seed, chunk, frame, place, terrain, paved, heading, height, curvature, slope};
 }

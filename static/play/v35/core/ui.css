@@ -174,6 +174,7 @@ h1{margin:0;font:700 clamp(40px,6vw,84px)/.95 var(--display);letter-spacing:-.04
 .menu div i{font-style:normal;color:var(--lime);opacity:0}
 .menu .sel{color:var(--fg);background:rgba(212,255,58,.07);border-color:rgba(212,255,58,.45);box-shadow:0 0 24px rgba(212,255,58,.12)}
 .menu .sel i{opacity:1}
+@media (max-height:900px){.menu{gap:2px}.menu div{padding:8px 18px}#s-pause .split .stagger{gap:14px}#s-pause h1{font-size:clamp(28px,4vw,56px)}}
 #pause-pad{width:min(760px,60vw)}
 @media (max-width:900px){#pause-pad{width:90vw}}
 
@@ -216,9 +217,28 @@ h1{margin:0;font:700 clamp(40px,6vw,84px)/.95 var(--display);letter-spacing:-.04
   #s-pause .split .stagger{align-items:stretch;gap:7px}
   #s-pause .trip-bar span{display:none}
   .menu{gap:0;min-width:0}
-  .menu div{padding:4px 12px;font-size:15px}
+  .menu div{padding:3px 12px;font-size:15px}
+  #s-pause .stagger .eyebrow{display:none}
   #s-pause .glyph,#s-summary .glyph{height:26px;min-width:26px;font-size:12px}
   #pause-pad{width:100%}
   .cta,.hold{font-size:11px}
   .ring{width:26px;height:26px}
 }
+
+/* coastline viewpoints */
+#fade{position:fixed;inset:0;background:#fff4e0;opacity:0;pointer-events:none;z-index:6;transition:opacity .6s}
+#fade.show{opacity:1}
+#visit{position:fixed;left:5vw;bottom:5vh;z-index:5;display:flex;flex-direction:column;gap:10px;pointer-events:none;opacity:0;transition:opacity .8s;text-shadow:0 2px 16px rgba(0,0,0,.75)}
+#visit.show{opacity:1}
+#visit .title{font:700 clamp(30px,4vw,56px)/1 var(--display);letter-spacing:-.035em}
+#visit .line{display:flex;align-items:center;gap:10px;font-size:18px}
+#visit .credit{font:500 11px var(--mono);color:#e6e6ee}
+#postcard{position:fixed;right:5vw;bottom:12vh;z-index:7;width:300px;margin:0;padding:10px 10px 12px;background:#fffaf0;color:#2a2420;border-radius:4px;box-shadow:0 18px 50px rgba(0,0,0,.5);pointer-events:none;opacity:0;transform:rotate(-4deg)}
+#postcard img{display:block;width:100%;border-radius:2px}
+#postcard figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 2px 0}
+#postcard b{font:700 17px var(--display);letter-spacing:-.02em}
+#postcard span{font:500 11px var(--mono);text-align:right}
+#postcard.drop{animation:postcard 5s cubic-bezier(.2,.8,.2,1) forwards}
+#postcard.large{opacity:1;bottom:auto;top:50%;width:min(46vw,92vh);transform:translateY(-50%) rotate(-2deg)}
+@keyframes postcard{0%{opacity:0;transform:translateY(60px) rotate(6deg)}14%{opacity:1;transform:rotate(-4deg)}86%{opacity:1;transform:rotate(-4deg)}100%{opacity:0;transform:translateY(20px) rotate(-6deg)}}
+@media (max-height:480px){#postcard{width:210px}#visit .line{font-size:15px}}

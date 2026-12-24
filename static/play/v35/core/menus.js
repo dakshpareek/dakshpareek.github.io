@@ -1,5 +1,5 @@
 import {input, down, just, glyph, axisGlyph, inputLabel, LEFT_STICK} from './input.js';
-import {sfx} from './audio.js';
+import {playSound} from './audio.js';
 import {FAMILIES, padSVG, paintPad, setClass} from './pad.js';
 import {$, showScreen} from './ui.js';
 import {hideHud} from './coach.js';
@@ -62,7 +62,7 @@ export function summaryTick(dt){
   sumT += dt;
   paintPad($('sum-pad'));
   const ok = goButton();
-  if (sumT > .6 && ok && just(ok.i)) { sfx(523, .2, 'sine', .05, 1.5); return app.game.play(); }
+  if (sumT > .6 && ok && just(ok.i)) { playSound('select'); return app.game.play(); }
   const h = input.cur.b.findIndex((p, i) => p && i !== ok?.i);
   if (h >= 0 && h === sumHoldIdx) sumHoldT += dt; else { sumHoldIdx = h; sumHoldT = 0; }
   const ring = sumHoldT > .35 ? Math.min(1, sumHoldT / 2) : 0;
@@ -77,11 +77,15 @@ export function openPause(){
   $('pause-confirm').innerHTML = `${glyph(app.game.confirm())} Select <span style="margin-left:18px">${glyph({t:'b', i:BTN.start})}</span> Resume`;
   renderPause();
   $('pause-note').innerHTML = app.game.pauseNote?.() || '';
+  $('pause-note').hidden = false;
   showScreen('pause');
   buildLayout($('pause-pad'), $('pause-list'));
-  sfx(392, .15, 'sine', .04);
+  playSound('select', {rate: .8});
 }
-export function openSubmenu(items){ pauseItems = items; pauseSel = 0; }
+export function openSubmenu(items){
+  pauseItems = items; pauseSel = 0;
+  $('pause-note').hidden = items !== app.game.pauseItems;
+}
 function renderPause(){
   $('pause-menu').innerHTML = pauseItems.map(([label], i) => `<div class="${i === pauseSel ? 'sel' : ''}"><span>${label}</span><i>▸</i></div>`).join('');
 }
@@ -98,8 +102,8 @@ export function pauseTick(dt){
   paintPad($('pause-pad'));
   const items = pauseItems;
   const d = menuNav(dt);
-  if (d) { pauseSel = (pauseSel + d + items.length) % items.length; renderPause(); sfx(700, .04, 'triangle', .03); }
+  if (d) { pauseSel = (pauseSel + d + items.length) % items.length; renderPause(); playSound('tap'); }
   if (just(BTN.start)) return resume();
   const ok = app.game.confirm();
-  if (ok && just(ok.i)) { sfx(523, .12, 'sine', .05); items[pauseSel][1](); if (app.mode === 'pause') renderPause(); }
+  if (ok && just(ok.i)) { playSound('select'); items[pauseSel][1](); if (app.mode === 'pause') renderPause(); }
 }
